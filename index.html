@@ -540,7 +540,7 @@
         function setupPWA() {
             // Register standard static Service Worker (sw.js) for PWABuilder & offline support
             if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.protocol === 'http:')) {
-                navigator.serviceWorker.register('./sw.js').catch(() => {
+                navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
                     // Ignore registration error when opened directly via file://
                 });
             }
