@@ -9,8 +9,78 @@
     <meta name="apple-mobile-web-app-title" content="FinFlow">
     <meta name="description" content="Track monthly income, expenses, savings rate, and financial goals offline.">
     <title>FinFlow — Monthly Expenses & Savings Tracker</title>
-    <!-- Standard Static PWA Manifest & App Icon for PWABuilder Compatibility -->
+    <!-- Standard Static PWA Manifest & Dynamic PNG Icon Upgrade for Android Chrome -->
     <link rel="manifest" href="./manifest.json">
+    <script>
+        // Generate real PNG icons at runtime so Chrome accepts installability without external image files
+        (function generatePwaPngIcons() {
+            try {
+                const drawPng = (size) => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = size;
+                    canvas.height = size;
+                    const ctx = canvas.getContext('2d');
+                    const r = size * 0.22;
+
+                    // Rounded Indigo background
+                    ctx.fillStyle = '#4f46e5';
+                    ctx.beginPath();
+                    ctx.roundRect(0, 0, size, size, r);
+                    ctx.fill();
+
+                    // White wallet glyph
+                    ctx.fillStyle = '#ffffff';
+                    const padX = size * 0.26;
+                    const padY = size * 0.34;
+                    const w = size * 0.48;
+                    const h = size * 0.34;
+                    ctx.beginPath();
+                    ctx.roundRect(padX, padY, w, h, size * 0.05);
+                    ctx.fill();
+
+                    // Accent cutout dot
+                    ctx.fillStyle = '#4f46e5';
+                    ctx.beginPath();
+                    ctx.arc(padX + w * 0.78, padY + h * 0.5, size * 0.04, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    return canvas.toDataURL('image/png');
+                };
+
+                const png512 = drawPng(512);
+                const appleIcon = document.querySelector('link[rel="apple-touch-icon"]');
+                if (appleIcon) appleIcon.href = png512;
+
+                const manifestLink = document.querySelector('link[rel="manifest"]');
+                if (manifestLink && window.location.protocol !== 'file:') {
+                    const dynamicManifest = {
+                        id: './',
+                        name: 'FinFlow — Monthly Expenses & Savings Tracker',
+                        short_name: 'FinFlow',
+                        description: 'Track monthly income, expenses, savings rate, and financial goals offline.',
+                        dir: 'ltr',
+                        lang: 'en',
+                        start_url: './',
+                        scope: './',
+                        display: 'standalone',
+                        display_override: ['standalone', 'minimal-ui'],
+                        orientation: 'portrait-primary',
+                        background_color: '#f8fafc',
+                        theme_color: '#4f46e5',
+                        categories: ['finance', 'productivity'],
+                        icons: [
+                            { src: drawPng(192), sizes: '192x192', type: 'image/png', purpose: 'any' },
+                            { src: png512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+                        ]
+                    };
+                    const blob = new Blob([JSON.stringify(dynamicManifest)], { type: 'application/manifest+json' });
+                    manifestLink.href = URL.createObjectURL(blob);
+                }
+            } catch (err) {
+                console.warn('PNG icon generation skipped:', err);
+            }
+        })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%234f46e5'/%3E%3Cpath d='M144 184h224a24 24 0 0 1 24 24v128a24 24 0 0 1-24 24H144a24 24 0 0 1-24-24V208a24 24 0 0 1 24-24zm200 64a20 20 0 1 0 0 40 20 20 0 0 0 0-40zM152 152h192v16H152z' fill='%23ffffff'/%3E%3C/svg%3E">
     <link rel="apple-touch-icon" href="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%234f46e5'/%3E%3Cpath d='M144 184h224a24 24 0 0 1 24 24v128a24 24 0 0 1-24 24H144a24 24 0 0 1-24-24V208a24 24 0 0 1 24-24zm200 64a20 20 0 1 0 0 40 20 20 0 0 0 0-40zM152 152h192v16H152z' fill='%23ffffff'/%3E%3C/svg%3E">
     <!-- Tailwind CSS -->
@@ -282,9 +352,15 @@
                         <!-- Category Selector -->
                         <div>
                             <label for="txCategory" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Category</label>
-                            <select id="txCategory" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition">
+                            <select id="txCategory" onchange="handleCategoryChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition">
                                 <!-- Populated dynamically based on Expense/Income -->
                             </select>
+                        </div>
+
+                        <!-- Custom Category Name Input (Shown when "Others" is selected) -->
+                        <div id="customCategoryWrapper" class="hidden">
+                            <label for="txCustomCategory" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Custom Category Name</label>
+                            <input type="text" id="txCustomCategory" placeholder="e.g., Grooming, Gifts, Pet Care" class="w-full px-3.5 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50/40 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition">
                         </div>
 
                         <button type="submit" class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-200 transition flex items-center justify-center gap-2">
@@ -488,14 +564,27 @@
 
         const CATEGORIES = {
             expense: [
-                { name: 'Housing', color: '#6366f1', icon: 'home' },
-                { name: 'Food & Dining', color: '#f43f5e', icon: 'utensils' },
-                { name: 'Transport', color: '#f59e0b', icon: 'car' },
-                { name: 'Utilities', color: '#06b6d4', icon: 'zap' },
-                { name: 'Entertainment', color: '#8b5cf6', icon: 'film' },
-                { name: 'Shopping', color: '#ec4899', icon: 'shopping-bag' },
-                { name: 'Healthcare', color: '#10b981', icon: 'heart-pulse' },
-                { name: 'Other', color: '#64748b', icon: 'layers' }
+                { name: 'Breakfast', color: '#f97316', icon: 'sunrise' },
+                { name: 'Lunch', color: '#ef4444', icon: 'utensils' },
+                { name: 'Dinner', color: '#e11d48', icon: 'moon' },
+                { name: 'Tea', color: '#d97706', icon: 'coffee' },
+                { name: 'Snacks', color: '#fb923c', icon: 'cookie' },
+                { name: 'Clothes', color: '#ec4899', icon: 'shirt' },
+                { name: 'Vegetables', color: '#22c55e', icon: 'sprout' },
+                { name: 'Petrol', color: '#eab308', icon: 'fuel' },
+                { name: 'Train Travel', color: '#0284c7', icon: 'train-front' },
+                { name: 'Cab Travel', color: '#f59e0b', icon: 'car-taxi-front' },
+                { name: 'Metro Travel', color: '#06b6d4', icon: 'train-track' },
+                { name: 'Flight Travel', color: '#3b82f6', icon: 'plane' },
+                { name: 'Bus Travel', color: '#14b8a6', icon: 'bus' },
+                { name: 'Own Vehicle - Scooty', color: '#8b5cf6', icon: 'bike' },
+                { name: 'Own Vehicle - Car', color: '#6366f1', icon: 'car' },
+                { name: 'Friend', color: '#a855f7', icon: 'users' },
+                { name: 'Father', color: '#2563eb', icon: 'user-check' },
+                { name: 'Mother', color: '#db2777', icon: 'heart' },
+                { name: 'Sister', color: '#c026d3', icon: 'sparkles' },
+                { name: 'Other Relatives', color: '#64748b', icon: 'user-plus' },
+                { name: 'Others', color: '#0ea5e9', icon: 'tag' }
             ],
             income: [
                 { name: 'Salary', color: '#10b981', icon: 'briefcase' },
@@ -720,15 +809,36 @@
             catSelect.innerHTML = CATEGORIES[type]
                 .map(c => `<option value="${c.name}">${c.name}</option>`)
                 .join('');
+
+            handleCategoryChange();
+        }
+
+        function handleCategoryChange() {
+            const type = document.getElementById('txType').value;
+            const selectedCat = document.getElementById('txCategory').value;
+            const wrapper = document.getElementById('customCategoryWrapper');
+            const input = document.getElementById('txCustomCategory');
+
+            if (type === 'expense' && selectedCat === 'Others') {
+                wrapper.classList.remove('hidden');
+                input.required = true;
+            } else {
+                wrapper.classList.add('hidden');
+                input.required = false;
+                input.value = '';
+            }
         }
 
         function populateCategoryFilter() {
             const filterSelect = document.getElementById('categoryFilter');
             const allCats = [...CATEGORIES.expense, ...CATEGORIES.income];
-            const uniqueNames = [...new Set(allCats.map(c => c.name))];
+            const customCatsFromTxs = appState.transactions
+                .map(t => t.category)
+                .filter(Boolean);
+            const uniqueNames = [...new Set([...allCats.map(c => c.name), ...customCatsFromTxs])];
 
             filterSelect.innerHTML = `<option value="all">All Categories</option>` +
-                uniqueNames.map(name => `<option value="${name}">${name}</option>`).join('');
+                uniqueNames.map(name => `<option value="${escapeHTML(name)}">${escapeHTML(name)}</option>`).join('');
         }
 
         function handleAddTransaction(event) {
@@ -737,7 +847,17 @@
             const title = document.getElementById('txTitle').value.trim();
             const amount = parseFloat(document.getElementById('txAmount').value);
             const date = document.getElementById('txDate').value;
-            const category = document.getElementById('txCategory').value;
+            let category = document.getElementById('txCategory').value;
+
+            if (type === 'expense' && category === 'Others') {
+                const customName = document.getElementById('txCustomCategory').value.trim();
+                if (!customName) {
+                    showToast('Please enter a name for the custom category', 'error');
+                    return;
+                }
+                // Normalize casing nicely (e.g., "grooming" -> "Grooming") while preserving multi-word names
+                category = customName.charAt(0).toUpperCase() + customName.slice(1);
+            }
 
             if (!title || isNaN(amount) || amount <= 0 || !date) {
                 showToast('Please enter valid transaction details', 'error');
@@ -766,11 +886,14 @@
             }
 
             saveState();
+            populateCategoryFilter();
             renderAll();
 
             document.getElementById('txTitle').value = '';
             document.getElementById('txAmount').value = '';
-            showToast(`${type === 'income' ? 'Income' : 'Expense'} added!`);
+            document.getElementById('txCustomCategory').value = '';
+            handleCategoryChange();
+            showToast(`${type === 'income' ? 'Income' : 'Expense'} added under "${category}"!`);
         }
 
         function deleteTransaction(id) {
@@ -802,7 +925,18 @@
 
         function getCategoryMeta(type, categoryName) {
             const list = CATEGORIES[type] || [];
-            return list.find(c => c.name === categoryName) || { name: categoryName, color: '#64748b', icon: 'tag' };
+            const safeName = String(categoryName || 'Others');
+            const matched = list.find(c => c.name.toLowerCase() === safeName.toLowerCase());
+            if (matched) return matched;
+
+            // Deterministic accent color for user-defined custom expense categories (e.g., "Grooming")
+            const customPalette = ['#0ea5e9', '#14b8a6', '#8b5cf6', '#f97316', '#ec4899', '#6366f1', '#eab308'];
+            let hash = 0;
+            for (let i = 0; i < safeName.length; i++) {
+                hash = safeName.charCodeAt(i) + ((hash << 5) - hash);
+            }
+            const color = customPalette[Math.abs(hash) % customPalette.length];
+            return { name: safeName, color, icon: 'sparkles' };
         }
 
         // =========================================================================
@@ -1080,7 +1214,8 @@
 
                 const totalsByCat = {};
                 expenses.forEach(tx => {
-                    totalsByCat[tx.category] = (totalsByCat[tx.category] || 0) + Number(tx.amount);
+                    const catLabel = (tx.category && String(tx.category).trim()) ? String(tx.category).trim() : 'Others';
+                    totalsByCat[catLabel] = (totalsByCat[catLabel] || 0) + Number(tx.amount);
                 });
 
                 const labels = Object.keys(totalsByCat);
@@ -1276,6 +1411,7 @@
 
                     appState = { ...appState, ...restoredData };
                     saveState();
+                    populateCategoryFilter();
                     updateCurrencyUI();
                     updateMonthDisplay();
                     setDefaultDateInput();
